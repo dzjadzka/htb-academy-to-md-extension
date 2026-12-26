@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HTB Academy to Markdown</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header class="header">
+      <div class="brand">
+        <img src="../icons/icon32.png" alt="" class="logo" />
+        <div>
+          <h1>HTB Academy → MD</h1>
+          <span class="version">v1.0.0</span>
+        </div>
+      </div>
+      <div id="sessionBadge" class="session-badge checking">
+        <span class="dot"></span>
+        <span id="sessionText">Checking…</span>
+      </div>
+    </header>
+
+    <main class="content">
+      <section class="field">
+        <div class="field-header">
+          <label for="moduleInput">Module URL(s) or ID(s)</label>
+          <button id="grabTabBtn" type="button" class="link-btn">Use current tab</button>
+        </div>
+        <textarea
+          id="moduleInput"
+          rows="3"
+          placeholder="https://academy.hackthebox.com/module/112/section/1060&#10;or multiple URLs/IDs, one per line"
+          spellcheck="false"
+        ></textarea>
+      </section>
+
+      <section class="options">
+        <label class="checkbox-row">
+          <input id="localImages" type="checkbox" checked />
+          <span>Save images locally</span>
+        </label>
+
+        <div id="formatRow" class="format-row">
+          <label class="radio-pill">
+            <input type="radio" name="downloadFormat" value="zip" checked />
+            <span>ZIP (.md + images/)</span>
+          </label>
+          <label class="radio-pill">
+            <input type="radio" name="downloadFormat" value="folder" />
+            <span>Downloads folder</span>
+          </label>
+        </div>
+
+        <label class="checkbox-row">
+          <input id="showFloatingButton" type="checkbox" checked />
+          <span>Show quick export button on module pages</span>
+        </label>
+      </section>
+
+      <details class="advanced">
+        <summary>Advanced: Custom Cookie</summary>
+        <div class="advanced-body">
+          <textarea
+            id="manualCookie"
+            rows="2"
+            placeholder="htb_academy_session=..."
+            spellcheck="false"
+          ></textarea>
+          <p class="hint">
+            Optional: if you are signed in to HTB Academy in this browser, your session is detected automatically.
+          </p>
+        </div>
+      </details>
+
+      <div class="actions">
+        <button id="exportBtn" type="button" class="btn-primary">Export to Markdown</button>
+        <button id="cancelBtn" type="button" class="btn-secondary hidden">Cancel</button>
+      </div>
+
+      <section id="statusSection" class="status-section">
+        <div class="progress-wrap">
+          <div id="progressBar" class="progress-bar"></div>
+        </div>
+        <div id="statusMessage" class="status-message">Ready to export.</div>
+        <pre id="logOutput" class="log-output hidden"></pre>
+      </section>
+    </main>
+
+    <script type="module" src="popup.js"></script>
+  </body>
+</html>

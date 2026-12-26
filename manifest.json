@@ -1,0 +1,51 @@
+{
+  "manifest_version": 3,
+  "name": "HTB Academy to Markdown",
+  "version": "1.0.0",
+  "description": "Export unlocked HackTheBox Academy 2.0 modules directly to Markdown (with optional local images packaged as ZIP or folder).",
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "scripting",
+    "cookies",
+    "declarativeNetRequestWithHostAccess",
+    "downloads",
+    "storage",
+    "offscreen"
+  ],
+  "host_permissions": [
+    "https://academy.hackthebox.com/*",
+    "https://cdn.services-k8s.prod.aws.htb.systems/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_popup": "src/popup.html",
+    "default_title": "HTB Academy to Markdown",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://academy.hackthebox.com/*"
+      ],
+      "js": [
+        "src/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

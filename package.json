@@ -1,0 +1,21 @@
+{
+  "name": "htb-academy-to-md-extension",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Chrome extension (Manifest V3) to export unlocked Hack The Box Academy modules to clean, Obsidian-ready Markdown with local images.",
+  "author": "dzjadzka",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/dzjadzka/htb-academy-to-md-extension.git"
+  },
+  "homepage": "https://github.com/dzjadzka/htb-academy-to-md-extension#readme",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test tests/converter.test.mjs",
+    "check": "node scripts/build.mjs && node --test tests/converter.test.mjs"
+  }
+}
