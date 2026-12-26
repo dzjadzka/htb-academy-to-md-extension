@@ -97,7 +97,7 @@ Extracting the archive directly into an Obsidian vault preserves all relative im
 | `offscreen` | Create temporary Object URLs from IndexedDB blobs so large archives can be downloaded reliably in MV3. |
 | `storage` | Persist UI preferences (`localImages`, `downloadFormat`, `showFloatingButton`). Manual cookies are never stored. |
 
-Host access is restricted to `https://academy.hackthebox.com/*` and `https://cdn.services-k8s.prod.aws.htb.systems/*`. See [SECURITY.md](SECURITY.md) for privacy details and vulnerability reporting.
+Host access is restricted to `https://academy.hackthebox.com/*` and `https://cdn.services-k8s.prod.aws.htb.systems/*`. See [PRIVACY.md](PRIVACY.md) and [SECURITY.md](SECURITY.md) for privacy details and vulnerability reporting.
 
 ## Development
 
@@ -115,6 +115,15 @@ npm run build        # Regenerate icons, validate manifest.json, build dist/*.zi
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for pull request guidelines.
+
+### Automated Releases & Chrome Web Store Sync
+
+Pushing a version tag matching `manifest.json` (for example `v1.0.1`) runs [.github/workflows/release.yml](.github/workflows/release.yml), which executes `npm run check`, attaches the verified ZIP to a GitHub Release, and publishes to the **Chrome Web Store API v2** via [scripts/publish-cws.mjs](scripts/publish-cws.mjs).
+
+To enable automatic Chrome Web Store publishing, configure these GitHub Actions variables and secrets:
+
+- **Variables:** `CWS_PUBLISHER_ID`, `CWS_EXTENSION_ID`
+- **Secrets:** `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` (OAuth 2.0 scope: `https://www.googleapis.com/auth/chromewebstore`)
 
 ## Disclaimer
 

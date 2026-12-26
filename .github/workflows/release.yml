@@ -39,3 +39,17 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --generate-notes
+
+      - name: Publish to Chrome Web Store (API v2)
+        env:
+          CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
+          CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
+          CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
+          CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
+        run: |
+          if [ -n "${CWS_PUBLISHER_ID}" ] && [ -n "${CWS_EXTENSION_ID}" ] && [ -n "${CWS_CLIENT_ID}" ] && [ -n "${CWS_CLIENT_SECRET}" ] && [ -n "${CWS_REFRESH_TOKEN}" ]; then
+            npm run publish:cws -- "dist/htb-academy-to-md-extension-${GITHUB_REF_NAME}.zip"
+          else
+            echo "::notice::Chrome Web Store auto-publish skipped: configure vars (CWS_PUBLISHER_ID, CWS_EXTENSION_ID) and secrets (CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN) in GitHub repository settings."
+          fi
