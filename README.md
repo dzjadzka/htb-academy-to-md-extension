@@ -120,10 +120,10 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for pull request guidelines.
 
 Pushing a version tag matching `manifest.json` (for example `v1.0.1`) runs [.github/workflows/release.yml](.github/workflows/release.yml), which executes `npm run check`, attaches the verified ZIP to a GitHub Release, and publishes to the **Chrome Web Store API v2** via [scripts/publish-cws.mjs](scripts/publish-cws.mjs).
 
-To enable automatic Chrome Web Store publishing, configure these GitHub Actions variables and secrets:
+Authentication uses **keyless Google Cloud Workload Identity Federation (OIDC)** — zero long-lived secrets or refresh tokens stored in GitHub:
 
-- **Variables:** `CWS_PUBLISHER_ID`, `CWS_EXTENSION_ID`
-- **Secrets:** `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` (OAuth 2.0 scope: `https://www.googleapis.com/auth/chromewebstore`)
+- **Variables:** `CWS_PUBLISHER_ID`, `CWS_EXTENSION_ID`, `CWS_WIF_PROVIDER`, `CWS_SERVICE_ACCOUNT`
+- *(Optional legacy fallback)* **Secrets:** `CWS_CLIENT_ID`, `CWS_CLIENT_SECRET`, `CWS_REFRESH_TOKEN` (OAuth 2.0 scope: `https://www.googleapis.com/auth/chromewebstore`)
 
 ## Disclaimer
 

@@ -6,6 +6,7 @@ on:
 
 permissions:
   contents: write
+  id-token: write
 
 jobs:
   release:
@@ -40,16 +41,30 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --generate-notes
 
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        id: cws-auth
+        if: vars.CWS_WIF_PROVIDER != '' && vars.CWS_SERVICE_ACCOUNT != ''
+        uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.CWS_WIF_PROVIDER }}
+          service_account: ${{ vars.CWS_SERVICE_ACCOUNT }}
+          token_format: access_token
+          access_token_scopes: https://www.googleapis.com/auth/chromewebstore
+          access_token_lifetime: 900s
+          create_credentials_file: false
+          export_environment_variables: false
+
       - name: Publish to Chrome Web Store (API v2)
         env:
           CWS_PUBLISHER_ID: ${{ vars.CWS_PUBLISHER_ID }}
           CWS_EXTENSION_ID: ${{ vars.CWS_EXTENSION_ID }}
+          CWS_ACCESS_TOKEN: ${{ steps.cws-auth.outputs.access_token }}
           CWS_CLIENT_ID: ${{ secrets.CWS_CLIENT_ID }}
           CWS_CLIENT_SECRET: ${{ secrets.CWS_CLIENT_SECRET }}
           CWS_REFRESH_TOKEN: ${{ secrets.CWS_REFRESH_TOKEN }}
         run: |
-          if [ -n "${CWS_PUBLISHER_ID}" ] && [ -n "${CWS_EXTENSION_ID}" ] && [ -n "${CWS_CLIENT_ID}" ] && [ -n "${CWS_CLIENT_SECRET}" ] && [ -n "${CWS_REFRESH_TOKEN}" ]; then
+          if [ -n "${CWS_PUBLISHER_ID}" ] && [ -n "${CWS_EXTENSION_ID}" ] && { [ -n "${CWS_ACCESS_TOKEN}" ] || { [ -n "${CWS_CLIENT_ID}" ] && [ -n "${CWS_CLIENT_SECRET}" ] && [ -n "${CWS_REFRESH_TOKEN}" ]; }; }; then
             npm run publish:cws -- "dist/htb-academy-to-md-extension-${GITHUB_REF_NAME}.zip"
           else
-            echo "::notice::Chrome Web Store auto-publish skipped: configure vars (CWS_PUBLISHER_ID, CWS_EXTENSION_ID) and secrets (CWS_CLIENT_ID, CWS_CLIENT_SECRET, CWS_REFRESH_TOKEN) in GitHub repository settings."
+            echo "::notice::Chrome Web Store auto-publish skipped: configure Workload Identity Federation variables (CWS_PUBLISHER_ID, CWS_EXTENSION_ID, CWS_WIF_PROVIDER, CWS_SERVICE_ACCOUNT) or OAuth secrets."
           fi
