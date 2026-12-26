@@ -1,9 +1,5 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { execFileSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
 
 import {
   ACADEMY_BASE,
@@ -11,21 +7,19 @@ import {
   cleanMarkdown,
   detectImageExtension,
   extractHtmlImageTags,
+  extractMarkdownImages,
   extractModuleId,
   fixCodeBlockFences,
   fixImageUrls,
   flattenAndSortSections,
+  getExtensionFromPath,
   normalizeModuleUrl,
+  normalizeSectionContent,
   parseModuleInputs,
   processImagesLocally,
   resolveImageUrls,
   sanitizeTitle,
 } from "../src/lib/converter.js";
-import { buildZip, crc32 } from "../src/lib/zip.js";
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const rootDir = path.resolve(__dirname, "..");
-const distDir = path.join(rootDir, "dist");
 
 test("extractModuleId parses old, new, query/hash URLs and numeric IDs", () => {
   assert.equal(extractModuleId("https://academy.hackthebox.com/module/112/section/1060"), "112");
@@ -61,8 +55,9 @@ test("parseModuleInputs handles comments, blanks, and deduplication", () => {
   ]);
 });
 
-test("sanitizeTitle strips illegal filename chars", () => {
+test("sanitizeTitle strips illegal filename chars and control characters", () => {
   assert.equal(sanitizeTitle('Intro: A/B\\C?%*|"<> Test '), "Intro- A-B-C------- Test");
+  assert.equal(sanitizeTitle("Line\x00Break\x1fName"), "LineBreakName");
   assert.equal(sanitizeTitle("   ...  "), "htb-module");
 });
 
@@ -89,7 +84,13 @@ test("flattenAndSortSections flattens groups and sorts by page", () => {
   );
 });
 
-test("resolveImageUrls routes /content/ to CDN with academy fallback and others to academy with CDN fallback", () => {
+test("normalizeSectionContent converts CRLF to LF and handles nullish input", () => {
+  assert.equal(normalizeSectionContent("line1\r\nline2\r\nline3"), "line1\nline2\nline3");
+  assert.equal(normalizeSectionContent(/** @type {any} */ (null)), "");
+  assert.equal(normalizeSectionContent(/** @type {any} */ (undefined)), "");
+});
+
+test("resolveImageUrls routes relative and absolute URLs with appropriate fallbacks", () => {
   assert.deepEqual(resolveImageUrls("/content/modules/112/a.png"), {
     primaryUrl: `${CDN_BASE}/content/modules/112/a.png`,
     fallbackUrl: `${ACADEMY_BASE}/content/modules/112/a.png`,
@@ -97,6 +98,18 @@ test("resolveImageUrls routes /content/ to CDN with academy fallback and others 
   assert.deepEqual(resolveImageUrls("/storage/modules/112/b.jpg"), {
     primaryUrl: `${ACADEMY_BASE}/storage/modules/112/b.jpg`,
     fallbackUrl: `${CDN_BASE}/storage/modules/112/b.jpg`,
+  });
+  assert.deepEqual(resolveImageUrls(`${ACADEMY_BASE}/storage/modules/112/c.png`), {
+    primaryUrl: `${ACADEMY_BASE}/storage/modules/112/c.png`,
+    fallbackUrl: `${CDN_BASE}/storage/modules/112/c.png`,
+  });
+  assert.deepEqual(resolveImageUrls(`${CDN_BASE}/content/modules/112/d.png`), {
+    primaryUrl: `${CDN_BASE}/content/modules/112/d.png`,
+    fallbackUrl: `${ACADEMY_BASE}/content/modules/112/d.png`,
+  });
+  assert.deepEqual(resolveImageUrls("https://example.com/image.png"), {
+    primaryUrl: "https://example.com/image.png",
+    fallbackUrl: null,
   });
 });
 
@@ -121,18 +134,59 @@ test("fixImageUrls rewrites relative MD images and inline <img> outside code fen
   assert.ok(out.includes("![stay](/should/stay.png)"));
 });
 
-test("extractHtmlImageTags ignores tags inside fenced code blocks", () => {
-  const text = '```md\n<img src="ignored.png">\n```\n<img src="real.png" alt="ok">';
+test("extractHtmlImageTags matches case-insensitively and ignores fenced code blocks", () => {
+  const text = [
+    "```md",
+    '<img src="ignored.png">',
+    "```",
+    '<img src="real.png" alt="ok">',
+    '<IMG SRC="/Content/Upper.PNG" ALT="Diagram">',
+    "<IMG src='/storage/single.jpg' alt='Single'>",
+  ].join("\n");
+
   const matches = extractHtmlImageTags(text);
-  assert.equal(matches.length, 1);
+  assert.equal(matches.length, 3);
   assert.equal(matches[0].src, "real.png");
   assert.equal(matches[0].alt, "ok");
+  assert.equal(matches[1].src, "/Content/Upper.PNG");
+  assert.equal(matches[1].alt, "Diagram");
+  assert.equal(matches[2].src, "/storage/single.jpg");
+  assert.equal(matches[2].alt, "Single");
 });
 
-test("detectImageExtension identifies PNG, JPEG, GIF magic bytes", () => {
+test("extractMarkdownImages extracts images outside fences and ignores multiline alt/path", () => {
+  const text = [
+    "![first](/storage/one.png)",
+    "```md",
+    "![ignored](/storage/ignored.png)",
+    "```",
+    "![broken\nalt](/storage/bad1.png)",
+    "![broken](/storage/bad2\n.png)",
+    "![second](/content/two.jpg)",
+  ].join("\n");
+
+  const matches = extractMarkdownImages(text);
+  assert.deepEqual(
+    matches.map((m) => m.imagePath),
+    ["/storage/one.png", "/content/two.jpg"],
+  );
+});
+
+test("getExtensionFromPath extracts known extensions and strips query/hash", () => {
+  assert.equal(getExtensionFromPath("/content/pic.PNG?v=2#top"), ".png");
+  assert.equal(getExtensionFromPath("https://cdn.example/a/b/c.webp"), ".webp");
+  assert.equal(getExtensionFromPath("/storage/file.jpeg?sig=abc"), ".jpeg");
+  assert.equal(getExtensionFromPath("/storage/file.unknown"), "");
+  assert.equal(getExtensionFromPath("/storage/no_extension"), "");
+});
+
+test("detectImageExtension identifies PNG, JPEG, GIF, WebP magic bytes and returns empty otherwise", () => {
   assert.equal(detectImageExtension(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0])), ".png");
   assert.equal(detectImageExtension(new Uint8Array([0xff, 0xd8, 0xff, 0xe0])), ".jpg");
   assert.equal(detectImageExtension(new TextEncoder().encode("GIF89a...")), ".gif");
+  assert.equal(detectImageExtension(new TextEncoder().encode("RIFF1234WEBP")), ".webp");
+  assert.equal(detectImageExtension(new Uint8Array([0x01, 0x02, 0x03])), "");
+  assert.equal(detectImageExtension(new Uint8Array([])), "");
 });
 
 test("processImagesLocally numbers sequentially across sections and detects extensionless magic bytes", async () => {
@@ -188,25 +242,4 @@ test("cleanMarkdown normalizes session code blocks, bash prompts, and indented f
   assert.ok(md.includes("```powershell\nGet-Process\n```"));
   assert.ok(md.includes("```shell\ndir\n```"));
   assert.equal(fixCodeBlockFences("  ```js  \ncode\n  ```"), "```js\ncode\n```");
-});
-
-test("buildZip produces a valid archive verified by /usr/bin/unzip -t (including UTF-8 Cyrillic)", () => {
-  assert.equal(crc32(new TextEncoder().encode("123456789")), 0xcbf43926);
-
-  fs.mkdirSync(distDir, { recursive: true });
-  const testZipPath = path.join(distDir, "_tmp_verify_test.zip");
-  try {
-    const zipBytes = buildZip([
-      { name: "Тестовый модуль.md", data: "# Привет, HTB!\n" },
-      { name: "images/module-112-001.png", data: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
-    ]);
-    fs.writeFileSync(testZipPath, zipBytes);
-
-    const output = execFileSync("/usr/bin/unzip", ["-t", testZipPath], { encoding: "utf8" });
-    assert.ok(output.includes("No errors detected"));
-  } finally {
-    if (fs.existsSync(testZipPath)) {
-      fs.unlinkSync(testZipPath);
-    }
-  }
 });

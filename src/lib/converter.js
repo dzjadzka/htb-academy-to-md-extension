@@ -1,4 +1,5 @@
 export const ACADEMY_BASE = "https://academy.hackthebox.com";
+/** @internal */
 export const CDN_BASE = "https://cdn.services-k8s.prod.aws.htb.systems";
 
 const BAD_FILENAME_CHARS = ["/", "\\", "?", "%", "*", ":", "|", '"', "<", ">"];
@@ -120,6 +121,7 @@ export function sanitizeTitle(name) {
     title = title.split(badChar).join("-");
   }
   // Remove ASCII control characters if any
+  // eslint-disable-next-line no-control-regex -- intentionally stripping ASCII control characters from filenames
   title = title.replace(/[\x00-\x1f\x7f]/g, "");
   // Trim whitespace and leading/trailing dots for cross-platform safety
   title = title.trim().replace(/^[.\s]+|[.\s]+$/g, "");
@@ -192,21 +194,24 @@ function findTagEnd(content, start) {
  * @returns {string}
  */
 function extractTagAttr(tag, attr) {
-  const dqNeedle = `${attr}="`;
-  const dqIdx = tag.indexOf(dqNeedle);
+  const lowerTag = tag.toLowerCase();
+  const lowerAttr = attr.toLowerCase();
+
+  const dqNeedle = `${lowerAttr}="`;
+  const dqIdx = lowerTag.indexOf(dqNeedle);
   if (dqIdx !== -1) {
     const start = dqIdx + dqNeedle.length;
-    const end = tag.indexOf('"', start);
+    const end = lowerTag.indexOf('"', start);
     if (end !== -1) {
       return tag.slice(start, end);
     }
   }
 
-  const sqNeedle = `${attr}='`;
-  const sqIdx = tag.indexOf(sqNeedle);
+  const sqNeedle = `${lowerAttr}='`;
+  const sqIdx = lowerTag.indexOf(sqNeedle);
   if (sqIdx !== -1) {
     const start = sqIdx + sqNeedle.length;
-    const end = tag.indexOf("'", start);
+    const end = lowerTag.indexOf("'", start);
     if (end !== -1) {
       return tag.slice(start, end);
     }
@@ -217,6 +222,7 @@ function extractTagAttr(tag, attr) {
 
 /**
  * Scan content for <img> tags outside fenced code blocks (```).
+ * @internal
  * @param {string} content
  * @returns {Array<{ tagStart: number, tagEnd: number, src: string, alt: string }>}
  */
@@ -236,7 +242,7 @@ export function extractHtmlImageTags(content) {
       continue;
     }
 
-    if (!content.startsWith("<img", i)) {
+    if (content.slice(i, i + 4).toLowerCase() !== "<img") {
       i++;
       continue;
     }
@@ -268,6 +274,7 @@ export function extractHtmlImageTags(content) {
 
 /**
  * Scan content for markdown images ![alt](path) outside fenced code blocks (```).
+ * @internal
  * @param {string} content
  * @returns {Array<{ start: number, altEnd: number, pathStart: number, pathEnd: number, imagePath: string }>}
  */
@@ -293,15 +300,16 @@ export function extractMarkdownImages(content) {
       if (altEnd === -1) {
         break;
       }
+      const altText = content.slice(start + 2, altEnd);
       const pathStart = altEnd + 2;
       const pathEnd = content.indexOf(")", pathStart);
       if (pathEnd === -1) {
         break;
       }
 
-      // Ensure we didn't span across a newline inside the image link
+      // Ensure we didn't span across a newline inside the image alt or link
       const candidate = content.slice(pathStart, pathEnd);
-      if (!candidate.includes("\n")) {
+      if (!altText.includes("\n") && !candidate.includes("\n")) {
         matches.push({ start, altEnd, pathStart, pathEnd, imagePath: candidate });
         i = pathEnd + 1;
         continue;
@@ -318,6 +326,7 @@ export function extractMarkdownImages(content) {
  * Resolve primary and fallback URLs for an image path.
  * /content/... paths default to the HTB CDN with Academy host fallback;
  * other relative paths default to the Academy host with CDN fallback.
+ * @internal
  * @param {string} rawPath
  * @returns {{ primaryUrl: string, fallbackUrl: string | null }}
  */
@@ -381,6 +390,7 @@ export function fixImageUrls(sections) {
 
 /**
  * Extract image extension from a URL or file path, ignoring query/hash.
+ * @internal
  * @param {string} rawPath
  * @returns {string}
  */
@@ -398,6 +408,7 @@ export function getExtensionFromPath(rawPath) {
 
 /**
  * Detect PNG, JPEG, GIF, or WebP extension from raw bytes (magic numbers).
+ * @internal
  * @param {Uint8Array} bytes
  * @returns {string}
  */
@@ -558,6 +569,7 @@ export async function processImagesLocally(sections, moduleId, fetchImageFn, onP
 
 /**
  * Trim leading/trailing whitespace from fenced code block delimiter lines (```).
+ * @internal
  * @param {string} content
  * @returns {string}
  */

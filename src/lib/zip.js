@@ -15,6 +15,7 @@ const CRC32_TABLE = (() => {
 
 /**
  * Compute CRC-32 checksum of a Uint8Array.
+ * @internal
  * @param {Uint8Array} bytes
  * @returns {number} unsigned 32-bit CRC
  */

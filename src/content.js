@@ -1,8 +1,9 @@
 (function () {
-  if (window.__htbAcademyMdInjected) {
+  const win = /** @type {Window & { __htbAcademyMdInjected?: boolean }} */ (window);
+  if (win.__htbAcademyMdInjected) {
     return;
   }
-  window.__htbAcademyMdInjected = true;
+  win.__htbAcademyMdInjected = true;
 
   const HOST_ID = "htb-academy-md-floating-host";
   const MODULE_URL_RE = /^https:\/\/academy\.hackthebox\.com\/(?:app\/)?module\/(\d+)/;
@@ -11,8 +12,11 @@
   let localImages = true;
   let exportStatus = "idle";
   let exportMessage = "";
+  /** @type {HTMLDivElement | null} */
   let hostEl = null;
+  /** @type {HTMLButtonElement | null} */
   let exportBtn = null;
+  /** @type {HTMLInputElement | null} */
   let imgToggle = null;
   let lastUrl = location.href;
 
@@ -222,7 +226,12 @@
     return res;
   };
   window.addEventListener("popstate", syncUrl);
-  setInterval(syncUrl, 800);
+  window.addEventListener("hashchange", syncUrl);
+  setInterval(() => {
+    if (!document.hidden) {
+      syncUrl();
+    }
+  }, 800);
 
   // Initialize from background settings & state
   chrome.runtime

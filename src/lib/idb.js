@@ -34,7 +34,7 @@ export async function putBlob(id, blob) {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).put(blob, id);
-      tx.oncomplete = () => resolve();
+      tx.oncomplete = () => resolve(undefined);
       tx.onerror = () => reject(tx.error || new Error("Failed to store blob"));
       tx.onabort = () => reject(tx.error || new Error("Blob store transaction aborted"));
     });
@@ -73,7 +73,7 @@ export async function deleteBlob(id) {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_NAME, "readwrite");
       tx.objectStore(STORE_NAME).delete(id);
-      tx.oncomplete = () => resolve();
+      tx.oncomplete = () => resolve(undefined);
       tx.onerror = () => reject(tx.error || new Error("Failed to delete blob"));
       tx.onabort = () => reject(tx.error || new Error("Blob delete transaction aborted"));
     });

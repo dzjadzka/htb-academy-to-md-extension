@@ -1,0 +1,41 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dev tooling
+        run: npm ci
+
+      - name: Run full quality gate
+        run: npm run check
+
+      - name: Verify tag matches manifest version
+        run: |
+          MANIFEST_VERSION="$(node -p "require('./manifest.json').version")"
+          if [ "${GITHUB_REF_NAME}" != "v${MANIFEST_VERSION}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} does not match manifest.json version v${MANIFEST_VERSION}"
+            exit 1
+          fi
+
+      - name: Verify ZIP integrity
+        run: unzip -t dist/*.zip
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/*.zip --generate-notes

@@ -3,32 +3,12 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { crc32 } from "../src/lib/zip.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const iconsDir = path.join(rootDir, "icons");
 const distDir = path.join(rootDir, "dist");
-
-// CRC-32 for PNG chunks
-const CRC_TABLE = (() => {
-  const table = new Uint32Array(256);
-  for (let i = 0; i < 256; i++) {
-    let c = i;
-    for (let j = 0; j < 8; j++) {
-      c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
-
-function crc32(buf) {
-  let c = 0xffffffff;
-  for (let i = 0; i < buf.length; i++) {
-    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
-  }
-  return (c ^ 0xffffffff) >>> 0;
-}
 
 function pngChunk(type, data) {
   const typeBuf = Buffer.from(type, "ascii");
@@ -181,15 +161,23 @@ function generateIcons() {
 
 function validateManifest() {
   const manifestPath = path.join(rootDir, "manifest.json");
+  const pkgPath = path.join(rootDir, "package.json");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8"));
 
   if (manifest.manifest_version !== 3) {
     throw new Error(`Expected manifest_version 3, got ${manifest.manifest_version}`);
   }
 
+  if (manifest.version !== pkg.version) {
+    throw new Error(`Version mismatch: manifest.json (${manifest.version}) !== package.json (${pkg.version})`);
+  }
+
   const requiredFiles = [
     manifest.background?.service_worker,
     manifest.action?.default_popup,
+    "src/offscreen.html",
+    "src/popup.css",
     ...Object.values(manifest.icons || {}),
     ...Object.values(manifest.action?.default_icon || {}),
     ...(manifest.content_scripts || []).flatMap((cs) => cs.js || []),
@@ -198,7 +186,7 @@ function validateManifest() {
   for (const rel of requiredFiles) {
     const full = path.join(rootDir, rel);
     if (!fs.existsSync(full)) {
-      throw new Error(`Manifest references missing file: ${rel}`);
+      throw new Error(`Manifest/extension references missing file: ${rel}`);
     }
   }
 

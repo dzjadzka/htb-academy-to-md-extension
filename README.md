@@ -1,16 +1,56 @@
 # HTB Academy to Markdown
 
+[![CI](https://github.com/dzjadzka/htb-academy-to-md-extension/actions/workflows/ci.yml/badge.svg)](https://github.com/dzjadzka/htb-academy-to-md-extension/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-9fef00.svg)](LICENSE)
+![Manifest V3](https://img.shields.io/badge/Manifest-V3-0b121f?logo=googlechrome&logoColor=9fef00)
+![Node >=20.19](https://img.shields.io/badge/Node-%3E%3D20.19.0-339933?logo=nodedotjs&logoColor=white)
+![Zero Runtime Deps](https://img.shields.io/badge/Runtime%20Dependencies-0-brightgreen)
+
 A Manifest V3 browser extension for Chrome, Brave, and other Chromium-based browsers that exports unlocked Hack The Box Academy 2.0 modules into clean, Obsidian-ready Markdown files—with optional local image bundling—directly from your browser.
 
-No external runtime dependencies, no backend server, and no manual cookie extraction required.
+Zero runtime dependencies, no bundler, no backend server, and no manual cookie extraction required.
 
 ## Features
 
-- **Automatic session reuse**: Uses your existing signed-in browser session on `academy.hackthebox.com` automatically (with an optional field to supply a custom `htb_academy_session` cookie manually).
+- **Automatic session reuse**: Uses your existing signed-in browser session on `academy.hackthebox.com` automatically (with an optional field to supply a custom `htb_academy_session` cookie manually, kept strictly in memory).
 - **One-click page export**: Injects an isolated floating **Export MD** button (Shadow DOM) on HTB Academy module pages with SPA navigation tracking and a quick `+ img` toggle.
 - **Batch export via popup**: Paste multiple module URLs or numeric IDs (one per line; `#` comments and duplicates are ignored) and track progress in the background even if the popup closes.
 - **Local image bundling**: Downloads Markdown and inline HTML `<img>` assets outside fenced code blocks, handles automatic fallback between `academy.hackthebox.com` and the HTB CDN, detects file extensions via magic bytes (`PNG`, `JPEG`, `GIF`, `WebP`), and saves either a single `.zip` archive or a subfolder in Downloads.
 - **Clean Markdown output**: Normalizes line endings, converts `shell-session`/`cmd-session` to `shell` and `powershell-session` to `powershell`, strips `[!bash!]$ ` prompts, and trims whitespace around fenced code block delimiters.
+
+## Architecture
+
+```mermaid
+flowchart LR
+  UI["Popup UI / Floating Button (Shadow DOM)"] -->|chrome.runtime messages| SW["Service Worker (background.js)"]
+  SW --> Auth["3-tier Auth Strategy"]
+  Auth -->|1. Manual cookie| DNR["DNR header rule (tabIds: -1)"]
+  Auth -->|2. Open Academy tab| Script["executeScript fetch"]
+  Auth -->|3. Browser cookies| Cookies["chrome.cookies + DNR"]
+  SW --> Conv["Markdown & Image Converter (converter.js)"]
+  Conv --> Zip["Pure-JS STORE ZIP (zip.js)"]
+  Zip --> IDB["IndexedDB (idb.js)"]
+  IDB --> Off["Offscreen Document (offscreen.js)"]
+  Off -->|Object URL| DL["chrome.downloads"]
+```
+
+### Project Structure
+
+```text
+├── manifest.json            # Chrome Extension Manifest V3 definition
+├── src/
+│   ├── background.js        # Service worker: auth, export pipeline, downloads
+│   ├── content.js           # Shadow DOM floating export widget + SPA tracker
+│   ├── popup.{html,css,js}  # Extension popup UI with live progress & logs
+│   ├── offscreen.{html,js}  # MV3 Offscreen Document for Object URL creation
+│   └── lib/
+│       ├── converter.js     # URL/section parsing, image & Markdown cleanup
+│       ├── idb.js           # Promise-based IndexedDB blob store wrapper
+│       └── zip.js           # Zero-dependency UTF-8 ZIP writer & CRC-32
+├── scripts/build.mjs        # Procedural PNG icons, manifest checks, ZIP build
+├── tests/                   # Node built-in unit tests (converter, zip, idb)
+└── .github/workflows/       # CI quality gate & automated tag releases
+```
 
 ## Installation
 
@@ -57,17 +97,24 @@ Extracting the archive directly into an Obsidian vault preserves all relative im
 | `offscreen` | Create temporary Object URLs from IndexedDB blobs so large archives can be downloaded reliably in MV3. |
 | `storage` | Persist UI preferences (`localImages`, `downloadFormat`, `showFloatingButton`). Manual cookies are never stored. |
 
-Host access is restricted to `https://academy.hackthebox.com/*` and `https://cdn.services-k8s.prod.aws.htb.systems/*`.
+Host access is restricted to `https://academy.hackthebox.com/*` and `https://cdn.services-k8s.prod.aws.htb.systems/*`. See [SECURITY.md](SECURITY.md) for privacy details and vulnerability reporting.
 
 ## Development
 
-Requires Node.js 20+ (zero external npm dependencies):
+Requires Node.js `>=20.19.0`. The extension itself has **zero runtime dependencies**; all packages in `devDependencies` are strictly for local/CI quality checks and are never bundled into the release ZIP.
 
 ```bash
-npm test    # Run unit tests (converter + ZIP verification)
-npm run build  # Regenerate icons, validate manifest.json, build dist/*.zip
-npm run check  # Run build and tests together
+npm ci               # Install dev tooling (ESLint, TypeScript, Knip)
+npm run check        # Run full gate: lint, typecheck, knip, knip:prod, test, build
+npm run lint         # Run ESLint across src/, scripts/, and tests/
+npm run typecheck    # Run TypeScript checkJs analysis via JSDoc types
+npm run knip         # Check unused files, exports, and dependencies
+npm run knip:prod    # Check production code graph only
+npm test             # Run unit tests (node --test)
+npm run build        # Regenerate icons, validate manifest.json, build dist/*.zip
 ```
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for pull request guidelines.
 
 ## Disclaimer
 

@@ -12,7 +12,7 @@
         <img src="../icons/icon32.png" alt="" class="logo" />
         <div>
           <h1>HTB Academy → MD</h1>
-          <span class="version">v1.0.0</span>
+          <span id="versionBadge" class="version">v1.0.0</span>
         </div>
       </div>
       <div id="sessionBadge" class="session-badge checking">
@@ -79,10 +79,18 @@
       </div>
 
       <section id="statusSection" class="status-section">
-        <div class="progress-wrap">
+        <div
+          id="progressWrap"
+          class="progress-wrap"
+          role="progressbar"
+          aria-label="Export progress"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          aria-valuenow="0"
+        >
           <div id="progressBar" class="progress-bar"></div>
         </div>
-        <div id="statusMessage" class="status-message">Ready to export.</div>
+        <div id="statusMessage" class="status-message" aria-live="polite">Ready to export.</div>
         <pre id="logOutput" class="log-output hidden"></pre>
       </section>
     </main>

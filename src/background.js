@@ -79,6 +79,9 @@ async function getSettings() {
 
 async function ensureOffscreenDocument() {
   const offscreenUrl = chrome.runtime.getURL("src/offscreen.html");
+  const swClients = /** @type {{ matchAll?: () => Promise<Array<{ url: string }>> } | undefined} */ (
+    Reflect.get(globalThis, "clients")
+  );
   if (typeof chrome.runtime.getContexts === "function") {
     const existing = await chrome.runtime.getContexts({
       contextTypes: ["OFFSCREEN_DOCUMENT"],
@@ -87,8 +90,8 @@ async function ensureOffscreenDocument() {
     if (existing.length > 0) {
       return;
     }
-  } else if (typeof clients !== "undefined" && clients.matchAll) {
-    const matched = await clients.matchAll();
+  } else if (swClients?.matchAll) {
+    const matched = await swClients.matchAll();
     if (matched.some((c) => c.url === offscreenUrl)) {
       return;
     }
@@ -129,6 +132,7 @@ async function downloadBlob(blob, filename) {
   const blobId = `dl-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
   await putBlob(blobId, blob);
 
+  /** @type {string} */
   let blobUrl;
   try {
     const resp = await chrome.runtime.sendMessage({
@@ -183,6 +187,7 @@ async function downloadBlob(blob, filename) {
  */
 async function withAcademyDnrHeaders(headers, fn) {
   const ruleId = DNR_RULE_BASE + (dnrRuleCounter++ % 500);
+  /** @type {chrome.declarativeNetRequest.ModifyHeaderInfo[]} */
   const requestHeaders = headers
     .filter((h) => h.value != null && h.value !== "")
     .map((h) => ({ header: h.header, operation: "set", value: h.value }));
@@ -251,7 +256,7 @@ async function getBrowserCookieHeader() {
  *  - Otherwise: collect browser cookies via chrome.cookies.getAll and use DNR (tabIds: [-1]).
  *
  * @param {string} url
- * @param {{ refererUrl?: string, accept?: string, manualCookie?: string, tabId?: number | null }} options
+ * @param {{ refererUrl?: string, accept?: string, manualCookie?: string, tabId?: number | null }} [options]
  */
 async function academyRequest(url, options = {}) {
   const { refererUrl = `${ACADEMY_BASE}/app/dashboard`, accept = "application/json", manualCookie = "", tabId = null } = options;
@@ -394,6 +399,7 @@ async function fetchImageBytes(primaryUrl, fallbackUrl, manualCookie = "") {
   for (const url of candidates) {
     const isAcademyHost = url.startsWith(ACADEMY_BASE);
     try {
+      /** @type {Response} */
       let resp;
       if (isAcademyHost && manualCookie.trim()) {
         resp = await withAcademyDnrHeaders(
@@ -513,7 +519,6 @@ async function exportSingleModule(input, options, moduleIndex, totalModules) {
   // 4. Process images
   let processedSections;
   let imageFiles = [];
-  let warnings = [];
 
   if (options.localImages) {
     appendLog(`Downloading images locally for "${title}"...`);
@@ -534,7 +539,7 @@ async function exportSingleModule(input, options, moduleIndex, totalModules) {
     );
     processedSections = imgResult.sections;
     imageFiles = imgResult.files;
-    warnings = imgResult.warnings;
+    const warnings = imgResult.warnings;
     if (warnings.length > 0) {
       for (const w of warnings) {
         exportState.warnings.push(w);
@@ -572,7 +577,7 @@ async function exportSingleModule(input, options, moduleIndex, totalModules) {
         ...imageFiles.map((f) => ({ name: f.path, data: f.bytes })),
       ];
       const zipBytes = buildZip(entries);
-      const zipBlob = new Blob([zipBytes], { type: "application/zip" });
+      const zipBlob = new Blob([/** @type {BlobPart} */ (zipBytes)], { type: "application/zip" });
       await downloadBlob(zipBlob, `${title}.zip`);
       appendLog(`Saved archive "${title}.zip" (${entries.length} entries).`);
     }
@@ -697,17 +702,21 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
 
   switch (message.type) {
     case "GET_STATE":
-      getSettings().then((settings) => {
-        sendResponse({
-          ok: true,
-          state: { ...exportState, logs: [...exportState.logs], warnings: [...exportState.warnings] },
-          settings,
-        });
-      });
+      getSettings()
+        .then((settings) => {
+          sendResponse({
+            ok: true,
+            state: { ...exportState, logs: [...exportState.logs], warnings: [...exportState.warnings] },
+            settings,
+          });
+        })
+        .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
       return true;
 
     case "CHECK_SESSION":
-      checkSession(message.manualCookie || "").then((result) => sendResponse({ ok: true, ...result }));
+      checkSession(message.manualCookie || "")
+        .then((result) => sendResponse({ ok: true, ...result }))
+        .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
       return true;
 
     case "SAVE_SETTINGS": {
@@ -719,20 +728,23 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       if (typeof message.showFloatingButton === "boolean") {
         next.showFloatingButton = message.showFloatingButton;
       }
-      chrome.storage.local.set(next).then(() => {
-        if ("showFloatingButton" in next) {
-          chrome.tabs.query({ url: `${ACADEMY_BASE}/*` }, (tabs) => {
-            for (const tab of tabs || []) {
-              if (tab.id != null) {
-                chrome.tabs
-                  .sendMessage(tab.id, { type: "SETTINGS_UPDATED", settings: next })
-                  .catch(() => {});
+      chrome.storage.local
+        .set(next)
+        .then(() => {
+          if ("showFloatingButton" in next) {
+            chrome.tabs.query({ url: `${ACADEMY_BASE}/*` }, (tabs) => {
+              for (const tab of tabs || []) {
+                if (tab.id != null) {
+                  chrome.tabs
+                    .sendMessage(tab.id, { type: "SETTINGS_UPDATED", settings: next })
+                    .catch(() => {});
+                }
               }
-            }
-          });
-        }
-        sendResponse({ ok: true });
-      });
+            });
+          }
+          sendResponse({ ok: true });
+        })
+        .catch((err) => sendResponse({ ok: false, error: err?.message || String(err) }));
       return true;
     }
 
@@ -741,7 +753,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         sendResponse({ ok: false, error: "An export is already in progress." });
         return false;
       }
-      runExportJob(message);
+      runExportJob(message).catch((err) => {
+        console.error("Unhandled export job error:", err);
+      });
       sendResponse({ ok: true });
       return false;
 

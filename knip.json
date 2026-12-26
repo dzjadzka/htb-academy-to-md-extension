@@ -1,0 +1,14 @@
+{
+  "$schema": "https://unpkg.com/knip@6/schema.json",
+  "entry": [
+    "src/background.js!",
+    "src/content.js!",
+    "src/popup.js!",
+    "src/offscreen.js!"
+  ],
+  "project": [
+    "src/**/*.js!",
+    "scripts/**/*.mjs",
+    "tests/**/*.mjs"
+  ]
+}

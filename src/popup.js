@@ -1,27 +1,46 @@
+/**
+ * @template {HTMLElement} T
+ * @param {string} id
+ * @param {new () => T} Ctor
+ * @returns {T}
+ */
+function getEl(id, Ctor) {
+  const node = document.getElementById(id);
+  if (!(node instanceof Ctor)) {
+    throw new Error(`Missing or invalid element #${id}`);
+  }
+  return node;
+}
+
 const el = {
-  sessionBadge: document.getElementById("sessionBadge"),
-  sessionText: document.getElementById("sessionText"),
-  moduleInput: document.getElementById("moduleInput"),
-  grabTabBtn: document.getElementById("grabTabBtn"),
-  localImages: document.getElementById("localImages"),
-  formatRow: document.getElementById("formatRow"),
-  showFloatingButton: document.getElementById("showFloatingButton"),
-  manualCookie: document.getElementById("manualCookie"),
-  exportBtn: document.getElementById("exportBtn"),
-  cancelBtn: document.getElementById("cancelBtn"),
-  progressBar: document.getElementById("progressBar"),
-  statusMessage: document.getElementById("statusMessage"),
-  logOutput: document.getElementById("logOutput"),
+  versionBadge: getEl("versionBadge", HTMLElement),
+  sessionBadge: getEl("sessionBadge", HTMLElement),
+  sessionText: getEl("sessionText", HTMLElement),
+  moduleInput: getEl("moduleInput", HTMLTextAreaElement),
+  grabTabBtn: getEl("grabTabBtn", HTMLButtonElement),
+  localImages: getEl("localImages", HTMLInputElement),
+  formatRow: getEl("formatRow", HTMLElement),
+  showFloatingButton: getEl("showFloatingButton", HTMLInputElement),
+  manualCookie: getEl("manualCookie", HTMLTextAreaElement),
+  exportBtn: getEl("exportBtn", HTMLButtonElement),
+  cancelBtn: getEl("cancelBtn", HTMLButtonElement),
+  progressWrap: getEl("progressWrap", HTMLElement),
+  progressBar: getEl("progressBar", HTMLElement),
+  statusMessage: getEl("statusMessage", HTMLElement),
+  logOutput: getEl("logOutput", HTMLElement),
 };
 
 function getSelectedFormat() {
   const checked = document.querySelector('input[name="downloadFormat"]:checked');
-  return checked ? checked.value : "zip";
+  return checked instanceof HTMLInputElement ? checked.value : "zip";
 }
 
+/**
+ * @param {string} fmt
+ */
 function setSelectedFormat(fmt) {
   const radio = document.querySelector(`input[name="downloadFormat"][value="${fmt}"]`);
-  if (radio) {
+  if (radio instanceof HTMLInputElement) {
     radio.checked = true;
   }
 }
@@ -30,6 +49,9 @@ function syncFormatRowState() {
   el.formatRow.classList.toggle("disabled", !el.localImages.checked);
 }
 
+/**
+ * @param {{ status?: string, progress?: number, message?: string, logs?: string[] }} state
+ */
 function renderState(state) {
   if (!state) return;
 
@@ -38,7 +60,9 @@ function renderState(state) {
   el.exportBtn.textContent = isRunning ? "Exporting…" : "Export to Markdown";
   el.cancelBtn.classList.toggle("hidden", !isRunning);
 
-  el.progressBar.style.width = `${Math.max(0, Math.min(100, state.progress || 0))}%`;
+  const progress = Math.max(0, Math.min(100, state.progress || 0));
+  el.progressWrap.setAttribute("aria-valuenow", String(Math.round(progress)));
+  el.progressBar.style.width = `${progress}%`;
   el.progressBar.classList.toggle("error", state.status === "error");
 
   el.statusMessage.textContent = state.message || "";
@@ -118,9 +142,12 @@ el.showFloatingButton.addEventListener("change", saveSettings);
 
 el.grabTabBtn.addEventListener("click", () => grabActiveTabUrl(false));
 
+/** @type {ReturnType<typeof setTimeout> | null} */
 let cookieDebounce = null;
 el.manualCookie.addEventListener("input", () => {
-  clearTimeout(cookieDebounce);
+  if (cookieDebounce != null) {
+    clearTimeout(cookieDebounce);
+  }
   cookieDebounce = setTimeout(refreshSessionStatus, 500);
 });
 
@@ -158,15 +185,27 @@ chrome.runtime.onMessage.addListener((message) => {
 });
 
 (async function init() {
-  const data = await chrome.runtime.sendMessage({ type: "GET_STATE" });
-  if (data?.settings) {
-    el.localImages.checked = Boolean(data.settings.localImages);
-    setSelectedFormat(data.settings.downloadFormat || "zip");
-    el.showFloatingButton.checked = data.settings.showFloatingButton !== false;
-    syncFormatRowState();
+  try {
+    const { version } = chrome.runtime.getManifest();
+    el.versionBadge.textContent = `v${version}`;
+  } catch {
+    // Ignore outside extension context
   }
-  if (data?.state) {
-    renderState(data.state);
+
+  try {
+    const data = await chrome.runtime.sendMessage({ type: "GET_STATE" });
+    if (data?.settings) {
+      el.localImages.checked = Boolean(data.settings.localImages);
+      setSelectedFormat(data.settings.downloadFormat || "zip");
+      el.showFloatingButton.checked = data.settings.showFloatingButton !== false;
+      syncFormatRowState();
+    }
+    if (data?.state) {
+      renderState(data.state);
+    }
+  } catch (err) {
+    el.statusMessage.textContent = err instanceof Error ? err.message : "Failed to connect to background worker.";
+    el.statusMessage.className = "status-message error";
   }
 
   await grabActiveTabUrl(true);
